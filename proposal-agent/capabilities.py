@@ -1,21 +1,20 @@
 """
 Capability data for the active company profile (see shared/company_profiles.py).
-Set COMPANY_PROFILE in .env to switch companies.
+Pick or create the company on the setup page (/setup).
 """
 
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "shared"))
-from company_profiles import COMPANY  # noqa: E402
-
-CAPABILITIES = COMPANY["capabilities"]
+from company_profiles import get_active  # noqa: E402
 
 
-def get_capabilities_for_matching() -> str:
+def get_capabilities_for_matching(company: dict | None = None) -> str:
     """Return a formatted string of capabilities suitable for LLM context."""
+    company = company or get_active()
     lines = []
-    for key, cap in CAPABILITIES.items():
+    for cap in company["capabilities"].values():
         lines.append(f"## {cap['name']}")
         lines.append(cap["summary"])
         lines.append("Key offerings:")
@@ -26,9 +25,10 @@ def get_capabilities_for_matching() -> str:
     return "\n".join(lines)
 
 
-def get_capability_keywords() -> list[str]:
+def get_capability_keywords(company: dict | None = None) -> list[str]:
     """Flat list of all capability keywords for quick matching."""
+    company = company or get_active()
     keywords = []
-    for cap in CAPABILITIES.values():
+    for cap in company["capabilities"].values():
         keywords.extend(cap["keywords"])
     return list(set(keywords))

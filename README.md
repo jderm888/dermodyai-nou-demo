@@ -1,7 +1,8 @@
 # dermodyai-nou-demo
 
-Demo project showcasing AI agents for proposal generation and BD research, framed around
-**Lockheed Martin** by default (illustrative demo data — not affiliated with or endorsed by Lockheed Martin).
+AI agents for proposal generation and BD research that work for any defense contractor:
+set up a company on the **Company setup** page (see below). Ships with a **Lockheed Martin** demo
+profile active by default (illustrative demo data — not affiliated with or endorsed by Lockheed Martin).
 
 ## Quick start (demo)
 
@@ -29,7 +30,6 @@ Each agent is a separate FastAPI app with its own dependencies. In each agent fo
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
-COMPANY_PROFILE=lockheed_martin   # or nou_systems
 ```
 
 `.env` is gitignored — never commit it.
@@ -67,19 +67,37 @@ Open http://localhost:8001. The agent pulls awards from USASpending.gov (no key 
 
 Both agents use `claude-sonnet-5-5`, set by `MODEL` at the top of each `agent.py`.
 
-## Company profiles
+## Company setup (any defense contractor)
 
-Both agents read the company they're framed around from `shared/company_profiles.py`.
-Set `COMPANY_PROFILE` in each agent's `.env` to switch:
+Both agents work for whichever company is **active**. Pick or create it on the setup page:
+**http://localhost:8000/setup** (also linked as "Company setup" at the top of both agents).
 
-- `lockheed_martin` (default) — large prime; capabilities across Aeronautics, Missiles and
-  Fire Control, Rotary and Mission Systems, and Space. The BD agent treats small-business
-  set-asides as teaming opportunities and Lockheed-held awards as incumbent positions to defend.
-- `nou_systems` — the original small-business Huntsville profile.
+To set up a new company:
+1. Click **+ New company**.
+2. Paste their capability statement or the text of their website's About/Capabilities pages,
+   then click **Draft profile with Claude**. It fills in the form and lists what to verify.
+3. Review the form, especially NAICS codes and small-business / set-aside status, then **Save**.
 
-Capability content is illustrative, drawn from public high-level descriptions. It's not internal
-company data and has no real contract numbers. USASpending.gov/SAM.gov results are real public data.
-To add a company, copy a profile dict and register it in `PROFILES`.
+You can also fill the form by hand. Saving with "Make this the active company" switches both
+agents right away (reload their pages); no restart needed.
+
+What the agents use from a profile:
+- **Company overview** feeds the BD agent's scoring and brief (size, set-aside eligibility,
+  customers, contracts already held).
+- **Capabilities** are what the RFP agent matches RFP requirements against.
+- **BD focus areas** are the NAICS codes the BD agent searches. The **SAM.gov NAICS** list
+  (up to 3) keeps open-solicitation lookups under the free SAM.gov key's daily limit.
+
+Saved profiles live in `shared/profiles/` on your computer and are gitignored, since they hold
+client information. Two demo profiles are built in: **Lockheed Martin** (large prime; the BD agent
+treats small-business set-asides as teaming opportunities and Lockheed-held awards as incumbent
+positions to defend) and **NOU Systems** (small business, Huntsville). Their content is illustrative,
+drawn from public high-level descriptions, not internal company data. Editing a demo profile saves
+your own copy; **Restore original** brings the demo version back.
+
+Before any company is picked, `COMPANY_PROFILE` in `.env` decides (default `lockheed_martin`).
+The **Load Sample RFP** button is a fictional Army interceptor RFP, which suits the Lockheed demo;
+for other companies, paste one of their real RFPs.
 
 ## BD source report mode (no AI credits)
 

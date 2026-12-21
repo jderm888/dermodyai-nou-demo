@@ -4,6 +4,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bd-research-agent'))
+import os, tempfile
+os.environ.pop('COMPANY_PROFILE', None)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
+import company_profiles
+# Run against the built-in Lockheed profile, not profiles saved on this machine
+company_profiles.PROFILES_DIR = Path(tempfile.mkdtemp())
 import httpx
 import agent
 import main

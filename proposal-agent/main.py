@@ -19,15 +19,18 @@ from starlette.concurrency import run_in_threadpool
 
 import agent
 from pdf_utils import extract_text_from_pdf_bytes, truncate_rfp
+from setup_routes import router as setup_router
 
 app = FastAPI(title="Proposal Assistant Agent", version="0.1.0")
+
+app.include_router(setup_router)
 
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
 
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse(request, "index.html", {"company": agent.COMPANY})
+    return templates.TemplateResponse(request, "index.html", {"company": agent.get_active()})
 
 
 @app.get("/api/sample-rfp", response_class=PlainTextResponse)

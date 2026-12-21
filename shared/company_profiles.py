@@ -1,16 +1,23 @@
 """
 Company profiles that both agents are framed around.
 
-Pick the active profile with the COMPANY_PROFILE env var (in each agent's .env):
-    COMPANY_PROFILE=lockheed_martin   (default)
-    COMPANY_PROFILE=nou_systems
+Two built-in demo profiles live in this file (Lockheed Martin and NOU Systems). Profiles
+created on the setup page (http://localhost:8000/setup) are saved as JSON files in
+shared/profiles/, which is gitignored because it holds client data. A saved profile with
+the same id as a built-in one replaces it.
 
-All capability content is ILLUSTRATIVE demo data drawn from public, high-level
+The active profile is the one picked on the setup page. Before one is picked, the
+COMPANY_PROFILE env var (in each agent's .env) decides, defaulting to lockheed_martin.
+
+Built-in capability content is ILLUSTRATIVE demo data drawn from public, high-level
 descriptions of each company. It is not internal company data, contains no real
 contract numbers, and does not represent the company's actual positions.
 """
 
+import json
 import os
+import re
+from pathlib import Path
 
 from dotenv import find_dotenv, load_dotenv
 load_dotenv(find_dotenv(usecwd=True))  # the agent's .env (uvicorn runs from the agent folder)
@@ -388,15 +395,183 @@ Small business — eligible for SBA, 8(a), WOSB set-asides
 }
 
 
-PROFILES = {
+BUILT_IN_PROFILES = {
     "lockheed_martin": LOCKHEED_MARTIN,
     "nou_systems": NOU_SYSTEMS,
 }
 
-_profile_key = os.getenv("COMPANY_PROFILE", "lockheed_martin").strip().lower()
-if _profile_key not in PROFILES:
-    raise ValueError(
-        f"Unknown COMPANY_PROFILE '{_profile_key}'. Choose one of: {', '.join(PROFILES)}"
-    )
+DEFAULT_PROFILE_ID = "lockheed_martin"
+PROFILES_DIR = Path(os.getenv("COMPANY_PROFILES_DIR") or Path(__file__).resolve().parent / "profiles")
+_ACTIVE_FILE = "_active.json"
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_]{0,59}$")  # never matches the "_active" marker file
+_NAICS_RE = re.compile(r"^\d{6}$")
+MAX_SAM_NAICS = 3  # SAM.gov public keys allow very few requests a day; one request per code
 
-COMPANY = PROFILES[_profile_key]
+
+def slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:60]
+
+
+def _custom_path(profile_id: str) -> Path:
+    if not _ID_RE.match(profile_id):
+        raise ValueError(f"Invalid profile id: {profile_id!r}")
+    return PROFILES_DIR / f"{profile_id}.json"
+
+
+def _write_json(path: Path, data: dict) -> None:
+    PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2))
+    tmp.replace(path)
+
+
+def _custom_ids() -> list[str]:
+    if not PROFILES_DIR.is_dir():
+        return []
+    return sorted(p.stem for p in PROFILES_DIR.glob("*.json") if _ID_RE.match(p.stem))
+
+
+def list_profiles() -> list[dict]:
+    """Every profile, built-in or saved: [{"id", "name", "built_in", "custom"}]."""
+    ids = list(BUILT_IN_PROFILES) + [i for i in _custom_ids() if i not in BUILT_IN_PROFILES]
+    return [
+        {
+            "id": pid,
+            "name": get_profile(pid)["name"],
+            "built_in": pid in BUILT_IN_PROFILES,
+            "custom": pid in _custom_ids(),
+        }
+        for pid in ids
+    ]
+
+
+def get_profile(profile_id: str) -> dict:
+    path = _custom_path(profile_id)
+    if path.is_file():
+        return json.loads(path.read_text())
+    if profile_id in BUILT_IN_PROFILES:
+        return BUILT_IN_PROFILES[profile_id]
+    raise KeyError(profile_id)
+
+
+def active_profile_id() -> str:
+    active_file = PROFILES_DIR / _ACTIVE_FILE
+    chosen = None
+    if active_file.is_file():
+        chosen = json.loads(active_file.read_text()).get("id")
+    chosen = chosen or os.getenv("COMPANY_PROFILE", DEFAULT_PROFILE_ID).strip().lower()
+    try:
+        get_profile(chosen)
+    except (KeyError, ValueError):
+        return DEFAULT_PROFILE_ID
+    return chosen
+
+
+def get_active() -> dict:
+    """The active company profile. Read on every call so a switch on the setup page applies at once."""
+    return get_profile(active_profile_id())
+
+
+def set_active(profile_id: str) -> None:
+    get_profile(profile_id)  # raises KeyError if unknown
+    _write_json(PROFILES_DIR / _ACTIVE_FILE, {"id": profile_id})
+
+
+def _clean_list(values, sep=",") -> list[str]:
+    if isinstance(values, str):
+        values = values.split("\n" if sep == "\n" else sep)
+    return [str(v).strip() for v in values or [] if str(v).strip()]
+
+
+def _keyed(items, key_field: str) -> dict:
+    """Store list items under slug keys, the shape the agents iterate over."""
+    out = {}
+    for item in items:
+        key = slugify(item[key_field]) or "item"
+        base, n = key, 2
+        while key in out:
+            key, n = f"{base}_{n}", n + 1
+        out[key] = item
+    return out
+
+
+def normalize_profile(data: dict) -> dict:
+    """Validate a profile from the setup page and return it in the stored shape. Raises ValueError."""
+    errors = []
+    name = str(data.get("name", "")).strip()
+    if not name:
+        errors.append("Company name is required.")
+
+    raw_caps = data.get("capabilities") or []
+    if isinstance(raw_caps, dict):
+        raw_caps = list(raw_caps.values())
+    capabilities = []
+    for cap in raw_caps:
+        cap_name = str(cap.get("name", "")).strip()
+        summary = str(cap.get("summary", "")).strip()
+        if not cap_name and not summary:
+            continue
+        if not cap_name or not summary:
+            errors.append(f"Capability \"{cap_name or summary[:30]}\" needs both a name and a summary.")
+        capabilities.append({
+            "name": cap_name,
+            "summary": summary,
+            "highlights": _clean_list(cap.get("highlights"), "\n"),
+            "keywords": _clean_list(cap.get("keywords")),
+        })
+    if not capabilities:
+        errors.append("Add at least one capability.")
+
+    raw_areas = data.get("naics_profiles") or []
+    if isinstance(raw_areas, dict):
+        raw_areas = list(raw_areas.values())
+    areas = []
+    for area in raw_areas:
+        label = str(area.get("label", "")).strip()
+        codes = _clean_list(area.get("codes"))
+        if not label and not codes:
+            continue
+        bad = [c for c in codes if not _NAICS_RE.match(c)]
+        if not label or not codes:
+            errors.append(f"Focus area \"{label or ', '.join(codes)}\" needs a name and at least one NAICS code.")
+        if bad:
+            errors.append(f"NAICS codes must be 6 digits: {', '.join(bad)}")
+        areas.append({"label": label, "codes": codes, "description": str(area.get("description", "")).strip()})
+    if not areas:
+        errors.append("Add at least one focus area with NAICS codes.")
+
+    sam_naics = _clean_list(data.get("sam_naics"))
+    if len(sam_naics) > MAX_SAM_NAICS:
+        errors.append(f"Pick at most {MAX_SAM_NAICS} NAICS codes for SAM.gov.")
+    if any(not _NAICS_RE.match(c) for c in sam_naics):
+        errors.append("SAM.gov NAICS codes must be 6 digits.")
+
+    if errors:
+        raise ValueError(" ".join(errors))
+    return {
+        "name": name,
+        "location": str(data.get("location", "")).strip(),
+        "disclaimer": str(data.get("disclaimer", "")).strip(),
+        "bd_context": str(data.get("bd_context", "")).strip() or f"{name} is a defense contractor.",
+        "why_us_guidance": str(data.get("why_us_guidance", "")).strip()
+        or "relevant experience, technical depth, and commitment to mission success",
+        "capabilities": _keyed(capabilities, "name"),
+        "naics_profiles": _keyed(areas, "label"),
+        "sam_naics": sam_naics,
+    }
+
+
+def save_profile(data: dict, profile_id: str | None = None) -> str:
+    """Validate and save a profile; returns its id. A built-in id saves a local replacement."""
+    profile = normalize_profile(data)
+    profile_id = profile_id or slugify(profile["name"])
+    _write_json(_custom_path(profile_id), profile)
+    return profile_id
+
+
+def delete_profile(profile_id: str) -> None:
+    """Delete a saved profile. For a built-in id this restores the original."""
+    path = _custom_path(profile_id)
+    if not path.is_file():
+        raise KeyError(profile_id)
+    path.unlink()
