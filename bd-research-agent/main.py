@@ -20,9 +20,11 @@ import source_report
 import agent
 import usaspending_client as usa
 import sam_client as sam
-from naics_config import NAICS_PROFILES, ALL_NAICS_CODES, SAM_NAICS_CODES
+from naics_config import all_naics_codes, get_active, naics_profiles, sam_naics_codes
+from setup_routes import router as setup_router
 
 app = FastAPI(title="BD Research Agent", version="0.1.0")
+app.include_router(setup_router)
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
 
 
@@ -32,7 +34,7 @@ templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "t
 
 class ResearchRequest(BaseModel):
     analysis_mode: Literal["source", "claude"] = "source"
-    focus_areas: list[str] = list(NAICS_PROFILES.keys())
+    focus_areas: Optional[list[str]] = None  # None means all of the active company's focus areas
     sam_api_key: Optional[str] = None
     days_back: int = 180
     limit: int = 25
@@ -46,14 +48,14 @@ class ResearchRequest(BaseModel):
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {
-        "focus_areas": NAICS_PROFILES,
-        "company": agent.COMPANY,
+        "focus_areas": naics_profiles(),
+        "company": get_active(),
     })
 
 
 @app.get("/api/naics-profiles")
-async def naics_profiles():
-    return NAICS_PROFILES
+async def list_naics_profiles():
+    return naics_profiles()
 
 
 @app.post("/api/research")
@@ -63,9 +65,11 @@ async def research(req: ResearchRequest):
     then score them with Claude. Returns scored JSON.
     """
     # Collect NAICS codes for selected focus areas
+    company = get_active()
+    areas = naics_profiles(company)
     selected_codes = []
-    for area in req.focus_areas:
-        profile = NAICS_PROFILES.get(area)
+    for area in areas if req.focus_areas is None else req.focus_areas:
+        profile = areas.get(area)
         if profile:
             selected_codes.extend(profile["codes"])
     selected_codes = sorted(set(selected_codes))
@@ -92,7 +96,7 @@ async def research(req: ResearchRequest):
         # Cap SAM lookups to the high-signal codes (SAM has a low daily request
         # limit and only accepts one NAICS per request). Respect the selected
         # focus areas; never substitute unrelated codes.
-        sam_codes = [c for c in SAM_NAICS_CODES if c in selected_codes]
+        sam_codes = [c for c in sam_naics_codes(company) if c in selected_codes]
         try:
             if not sam_codes:
                 errors.append("SAM.gov skipped: selected focus areas do not overlap the capped SAM NAICS list.")
@@ -161,8 +165,8 @@ async def brief(request: Request):
     """
     body = await request.json()
     scored = body.get("scored", [])
-    focus_areas = body.get("focus_areas", list(NAICS_PROFILES.keys()))
-    naics_codes = body.get("naics_codes", ALL_NAICS_CODES)
+    focus_areas = body.get("focus_areas", list(naics_profiles().keys()))
+    naics_codes = body.get("naics_codes", all_naics_codes())
 
     # Fetch market context (agency spending breakdown)
     market_context = "Market data unavailable."

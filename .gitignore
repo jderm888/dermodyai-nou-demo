@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 *.pyo
 .DS_Store
+
+# Company profiles saved on the setup page (client data)
+shared/profiles/

@@ -41,6 +41,11 @@ class DraftGateTests(unittest.TestCase):
         os.environ.setdefault('ANTHROPIC_API_KEY', 'test')
         folder = Path(__file__).resolve().parents[1] / 'proposal-agent'
         sys.path.insert(0, str(folder))
+        sys.path.insert(0, str(folder.parent / 'shared'))
+        import tempfile
+        import company_profiles
+        os.environ.pop('COMPANY_PROFILE', None)
+        company_profiles.PROFILES_DIR = Path(tempfile.mkdtemp())  # built-in Lockheed profile, not local ones
         # Loaded under its own name: the BD agent also has a module called "agent".
         agent_spec = importlib.util.spec_from_file_location('proposal_agent', folder / 'agent.py')
         agent = importlib.util.module_from_spec(agent_spec)

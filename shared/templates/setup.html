@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Company Setup — BD &amp; Proposal Agents</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; }
+
+    header { background: #161b22; border-bottom: 1px solid #30363d; padding: 16px 32px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    header .logo { font-size: 20px; font-weight: 700; color: #a371f7; }
+    header .subtitle { font-size: 13px; color: #8b949e; }
+    header nav { margin-left: auto; display: flex; gap: 10px; }
+    header nav a { color: #58a6ff; font-size: 13px; text-decoration: none; border: 1px solid #30363d; padding: 6px 12px; border-radius: 6px; }
+    header nav a:hover { border-color: #58a6ff; }
+
+    .container { max-width: 980px; margin: 0 auto; padding: 28px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 22px; }
+    .card h2 { font-size: 13px; font-weight: 600; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+    .card .hint { font-size: 13px; color: #8b949e; margin-bottom: 14px; line-height: 1.5; }
+
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } header { padding: 14px 16px; } .container { padding: 20px 16px 60px; } }
+
+    label { display: block; font-size: 12px; color: #8b949e; font-weight: 500; margin-bottom: 5px; }
+    .field { margin-bottom: 12px; }
+    input[type="text"], textarea, select {
+      width: 100%; background: #0d1117; border: 1px solid #30363d; border-radius: 6px;
+      padding: 8px 10px; color: #e6edf3; font-size: 13px; font-family: inherit;
+    }
+    textarea { resize: vertical; line-height: 1.5; }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: #a371f7; }
+    select { width: auto; min-width: 260px; }
+
+    .btn { padding: 8px 16px; border-radius: 7px; border: 1px solid #30363d; background: #21262d; color: #e6edf3; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn:hover { border-color: #8b949e; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: #8957e5; border-color: #8957e5; color: #fff; }
+    .btn-primary:hover { background: #a371f7; border-color: #a371f7; }
+    .btn-danger { color: #ff7b72; }
+    .btn-small { padding: 4px 10px; font-size: 12px; }
+
+    .block { border: 1px solid #30363d; border-radius: 8px; padding: 14px; margin-bottom: 10px; background: #0d1117; }
+    .block-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; color: #8b949e; font-weight: 600; }
+
+    .status { font-size: 13px; color: #8b949e; }
+    .status.ok { color: #3fb950; }
+    .status.err { color: #ff7b72; }
+    .notes { margin-top: 12px; font-size: 13px; color: #d29922; line-height: 1.6; padding-left: 18px; }
+    .active-pill { display: inline-block; font-size: 12px; color: #3fb950; border: 1px solid #3fb95055; background: #3fb95018; padding: 2px 10px; border-radius: 12px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Company Setup</div>
+    <div class="subtitle">Set up the company the RFP and BD agents work for</div>
+  </div>
+  <nav>
+    <a href="http://localhost:8000/">RFP agent</a>
+    <a href="http://localhost:8001/">BD agent</a>
+  </nav>
+</header>
+
+<div class="container">
+
+  <!-- Companies -->
+  <div class="card">
+    <h2>Companies</h2>
+    <p class="hint">Both agents work for the <strong>active</strong> company. Switching takes effect on the next run, no restart needed.</p>
+    <div class="row" style="margin-bottom:10px;">
+      <span class="status">Active now:</span> <span class="active-pill" id="active-name">…</span>
+    </div>
+    <div class="row">
+      <select id="profile-select"></select>
+      <button class="btn" onclick="loadSelected(true)">Edit</button>
+      <button class="btn" onclick="activateSelected()">Make active</button>
+      <button class="btn" onclick="newProfile()">+ New company</button>
+      <button class="btn btn-danger hidden" id="delete-btn" onclick="deleteSelected()">Delete</button>
+    </div>
+    <div class="status" id="companies-status" style="margin-top:10px;"></div>
+  </div>
+
+  <!-- Quick start -->
+  <div class="card">
+    <h2>Quick start: draft from their materials</h2>
+    <p class="hint">Paste the company's capability statement or the text of their website's About and Capabilities pages. Claude drafts the profile below for you to review. Nothing is saved until you click Save.</p>
+    <div class="field">
+      <textarea id="source-text" rows="7" placeholder="Paste capability statement / website text here…"></textarea>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary" id="draft-btn" onclick="draftProfile()">Draft profile with Claude</button>
+      <span class="status" id="draft-status"></span>
+    </div>
+    <ul class="notes hidden" id="draft-notes"></ul>
+  </div>
+
+  <!-- Profile form -->
+  <div class="card">
+    <h2 id="form-title">Profile</h2>
+    <p class="hint">This is what the agents know about the company. Be specific: the more concrete the capabilities, the better the scoring and the drafts.</p>
+
+    <div class="grid2">
+      <div class="field"><label for="f-name">Company name *</label><input type="text" id="f-name" placeholder="e.g. Acme Defense Systems" /></div>
+      <div class="field"><label for="f-location">Headquarters</label><input type="text" id="f-location" placeholder="e.g. Huntsville, AL" /></div>
+    </div>
+
+    <div class="field">
+      <label for="f-bd">Company overview for BD research</label>
+      <textarea id="f-bd" rows="8" placeholder="What the company does, size (small or large business) and set-aside status (8(a), SDVOSB, WOSB, HUBZone), typical contract size, target agencies and customers, contract vehicles, contracts it already holds, locations."></textarea>
+    </div>
+
+    <div class="field">
+      <label for="f-why">Why choose them (used in the proposal's "Why us" section)</label>
+      <input type="text" id="f-why" placeholder="e.g. 15 years supporting MDA, cleared staff at Redstone Arsenal, small-business agility" />
+    </div>
+
+    <div class="field">
+      <label for="f-disclaimer">Banner note (optional, shown under the agents' titles)</label>
+      <input type="text" id="f-disclaimer" placeholder="e.g. Demo — illustrative data" />
+    </div>
+
+    <h2 style="margin-top:18px;">Capabilities *</h2>
+    <p class="hint">What they sell. The RFP agent matches RFP requirements against these.</p>
+    <div id="caps"></div>
+    <button class="btn btn-small" onclick="addCapability()">+ Add capability</button>
+
+    <h2 style="margin-top:22px;">BD focus areas *</h2>
+    <p class="hint">The markets the BD agent searches, each with its NAICS codes (6 digits, comma-separated).</p>
+    <div id="areas"></div>
+    <button class="btn btn-small" onclick="addArea()">+ Add focus area</button>
+
+    <div class="field" style="margin-top:18px;">
+      <label for="f-sam">NAICS codes for SAM.gov open solicitations (up to 3, comma-separated)</label>
+      <input type="text" id="f-sam" placeholder="e.g. 541330, 541715" />
+    </div>
+
+    <div class="row" style="margin-top:8px;">
+      <label style="display:flex; align-items:center; gap:6px; margin:0; font-size:13px; color:#e6edf3;">
+        <input type="checkbox" id="f-activate" checked /> Make this the active company
+      </label>
+    </div>
+    <div class="row" style="margin-top:14px;">
+      <button class="btn btn-primary" id="save-btn" onclick="saveProfile()">Save</button>
+      <span class="status" id="save-status"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+  let profiles = [];
+  let activeId = null;
+  let editingId = null;  // id of the profile being edited; null for a new company
+
+  function slugify(text) {
+    return text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+  }
+
+  function setStatus(id, text, kind) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  async function api(path, options) {
+    const res = await fetch(path, options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+    return data;
+  }
+
+  // ---- Repeatable blocks ------------------------------------------------
+  function makeField(labelText, el) {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    wrap.append(label, el);
+    return wrap;
+  }
+
+  function input(value, placeholder) {
+    const el = document.createElement('input');
+    el.type = 'text';
+    el.value = value || '';
+    el.placeholder = placeholder || '';
+    return el;
+  }
+
+  function textarea(value, placeholder, rows) {
+    const el = document.createElement('textarea');
+    el.value = value || '';
+    el.placeholder = placeholder || '';
+    el.rows = rows || 3;
+    return el;
+  }
+
+  function block(title, containerId) {
+    const div = document.createElement('div');
+    div.className = 'block';
+    const head = document.createElement('div');
+    head.className = 'block-head';
+    const span = document.createElement('span');
+    span.textContent = title;
+    const remove = document.createElement('button');
+    remove.className = 'btn btn-small btn-danger';
+    remove.textContent = 'Remove';
+    remove.onclick = () => div.remove();
+    head.append(span, remove);
+    div.append(head);
+    document.getElementById(containerId).append(div);
+    return div;
+  }
+
+  function addCapability(cap) {
+    cap = cap || {};
+    const div = block('Capability', 'caps');
+    div.dataset.kind = 'cap';
+    div.append(
+      makeField('Name', input(cap.name, 'e.g. Modeling & Simulation')),
+      makeField('Summary (2-3 sentences)', textarea(cap.summary, 'What they do in this area and for whom.', 3)),
+      makeField('Key offerings (one per line)', textarea((cap.highlights || []).join('\n'), 'e.g. AFSIM scenario development\nHardware-in-the-loop integration', 4)),
+      makeField('Keywords (comma-separated)', input((cap.keywords || []).join(', '), 'e.g. M&S, AFSIM, LVC, wargaming')),
+    );
+  }
+
+  function addArea(area) {
+    area = area || {};
+    const div = block('Focus area', 'areas');
+    div.dataset.kind = 'area';
+    const grid = document.createElement('div');
+    grid.className = 'grid2';
+    grid.append(
+      makeField('Name', input(area.label, 'e.g. Engineering Services')),
+      makeField('NAICS codes', input((area.codes || []).join(', '), 'e.g. 541330, 541715')),
+    );
+    div.append(grid, makeField('Description', input(area.description, 'What these codes cover')));
+  }
+
+  function blockValues(kind) {
+    return [...document.querySelectorAll(`.block[data-kind="${kind}"]`)].map(div =>
+      [...div.querySelectorAll('input, textarea')].map(el => el.value)
+    );
+  }
+
+  // ---- Form <-> profile -------------------------------------------------
+  function fillForm(p) {
+    document.getElementById('f-name').value = p.name || '';
+    document.getElementById('f-location').value = p.location || '';
+    document.getElementById('f-bd').value = (p.bd_context || '').trim();
+    document.getElementById('f-why').value = p.why_us_guidance || '';
+    document.getElementById('f-disclaimer').value = p.disclaimer || '';
+    document.getElementById('f-sam').value = (p.sam_naics || []).join(', ');
+    document.getElementById('caps').replaceChildren();
+    document.getElementById('areas').replaceChildren();
+    const caps = Array.isArray(p.capabilities) ? p.capabilities : Object.values(p.capabilities || {});
+    const areas = Array.isArray(p.naics_profiles) ? p.naics_profiles : Object.values(p.naics_profiles || {});
+    caps.forEach(addCapability);
+    areas.forEach(addArea);
+    if (!caps.length) addCapability();
+    if (!areas.length) addArea();
+    setStatus('save-status', '');
+  }
+
+  function readForm() {
+    return {
+      name: document.getElementById('f-name').value,
+      location: document.getElementById('f-location').value,
+      bd_context: document.getElementById('f-bd').value,
+      why_us_guidance: document.getElementById('f-why').value,
+      disclaimer: document.getElementById('f-disclaimer').value,
+      sam_naics: document.getElementById('f-sam').value,
+      capabilities: blockValues('cap').map(([name, summary, highlights, keywords]) => ({ name, summary, highlights, keywords })),
+      naics_profiles: blockValues('area').map(([label, codes, description]) => ({ label, codes, description })),
+    };
+  }
+
+  function setFormTitle() {
+    const name = document.getElementById('f-name').value;
+    document.getElementById('form-title').textContent = editingId ? `Profile — editing ${name}` : 'Profile — new company';
+  }
+
+  // ---- Companies list -----------------------------------------------------
+  async function refreshProfiles(selectId) {
+    const data = await api('/api/profiles');
+    profiles = data.profiles;
+    activeId = data.active;
+    const select = document.getElementById('profile-select');
+    select.replaceChildren();
+    for (const p of profiles) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name + (p.id === activeId ? '  (active)' : '') + (p.built_in && !p.custom ? '  — demo' : '');
+      select.append(opt);
+    }
+    select.value = selectId || activeId;
+    document.getElementById('active-name').textContent = (profiles.find(p => p.id === activeId) || {}).name || activeId;
+    updateDeleteButton();
+  }
+
+  function selectedProfile() {
+    return profiles.find(p => p.id === document.getElementById('profile-select').value);
+  }
+
+  function updateDeleteButton() {
+    const p = selectedProfile();
+    const btn = document.getElementById('delete-btn');
+    btn.classList.toggle('hidden', !(p && p.custom));
+    btn.textContent = p && p.built_in ? 'Restore original' : 'Delete';
+  }
+
+  async function loadSelected(scroll) {
+    const p = selectedProfile();
+    if (!p) return;
+    fillForm(await api(`/api/profiles/${p.id}`));
+    editingId = p.id;
+    setFormTitle();
+    if (scroll) document.getElementById('f-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function activateSelected() {
+    const p = selectedProfile();
+    if (!p) return;
+    try {
+      await api(`/api/profiles/${p.id}/activate`, { method: 'POST' });
+      await refreshProfiles(p.id);
+      setStatus('companies-status', `${p.name} is now active. Reload the agent pages to see it.`, 'ok');
+    } catch (e) { setStatus('companies-status', e.message, 'err'); }
+  }
+
+  async function deleteSelected() {
+    const p = selectedProfile();
+    if (!p || !p.custom) return;
+    const msg = p.built_in ? `Discard your edits to ${p.name} and restore the original demo profile?` : `Delete ${p.name}? This cannot be undone.`;
+    if (!confirm(msg)) return;
+    try {
+      await api(`/api/profiles/${p.id}`, { method: 'DELETE' });
+      await refreshProfiles();
+      if (editingId === p.id) newProfile();
+      setStatus('companies-status', p.built_in ? `${p.name} restored.` : `${p.name} deleted.`, 'ok');
+    } catch (e) { setStatus('companies-status', e.message, 'err'); }
+  }
+
+  function newProfile() {
+    editingId = null;
+    fillForm({});
+    document.getElementById('draft-notes').classList.add('hidden');
+    setFormTitle();
+    document.getElementById('source-text').focus();
+  }
+
+  // ---- Draft with Claude --------------------------------------------------
+  async function draftProfile() {
+    const btn = document.getElementById('draft-btn');
+    const text = document.getElementById('source-text').value;
+    btn.disabled = true;
+    setStatus('draft-status', 'Drafting… this takes 30-90 seconds.');
+    try {
+      const draft = await api('/api/profiles/draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      editingId = null;
+      fillForm(draft);
+      setFormTitle();
+      const notes = document.getElementById('draft-notes');
+      notes.replaceChildren();
+      for (const n of ['Review everything below before saving, especially NAICS codes and set-aside status.', ...(draft.notes || [])]) {
+        const li = document.createElement('li');
+        li.textContent = n;
+        notes.append(li);
+      }
+      notes.classList.remove('hidden');
+      setStatus('draft-status', 'Draft ready below. Review it, then Save.', 'ok');
+      document.getElementById('f-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {
+      setStatus('draft-status', e.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---- Save ---------------------------------------------------------------
+  async function saveProfile() {
+    const profile = readForm();
+    const activate = document.getElementById('f-activate').checked;
+    if (!editingId) {
+      const existing = profiles.find(p => p.id === slugify(profile.name));
+      if (existing && !confirm(`A company called ${existing.name} already exists. Replace it?`)) return;
+    }
+    const btn = document.getElementById('save-btn');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/profiles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile, profile_id: editingId, activate }),
+      });
+      editingId = res.id;
+      await refreshProfiles(res.id);
+      setFormTitle();
+      setStatus('save-status', activate
+        ? `Saved. ${profile.name} is now active — reload the agent pages to use it.`
+        : 'Saved.', 'ok');
+    } catch (e) {
+      setStatus('save-status', e.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('profile-select').addEventListener('change', updateDeleteButton);
+  document.getElementById('f-name').addEventListener('input', setFormTitle);
+
+  // Start by showing the active company in the form
+  refreshProfiles().then(() => loadSelected(false)).catch(e => setStatus('companies-status', e.message, 'err'));
+</script>
+</body>
+</html>

@@ -6,18 +6,24 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "shared"))
-from company_profiles import COMPANY  # noqa: E402
+from company_profiles import get_active  # noqa: E402
 
-NAICS_PROFILES = COMPANY["naics_profiles"]
 
-# Flattened deduplicated list of all NAICS codes
-ALL_NAICS_CODES: list[str] = sorted(
-    set(code for p in NAICS_PROFILES.values() for code in p["codes"])
-)
+def naics_profiles(company: dict | None = None) -> dict:
+    """Focus areas (label, NAICS codes) of the active company, keyed by id."""
+    return (company or get_active())["naics_profiles"]
 
-# Capped NAICS list for SAM.gov lookups (SAM has a low daily request limit and
-# only accepts one NAICS per request). Falls back to the first 3 known codes.
-SAM_NAICS_CODES: list[str] = COMPANY.get("sam_naics") or ALL_NAICS_CODES[:3]
+
+def all_naics_codes(company: dict | None = None) -> list[str]:
+    """Flattened deduplicated list of all the company's NAICS codes."""
+    return sorted(set(code for p in naics_profiles(company).values() for code in p["codes"]))
+
+
+def sam_naics_codes(company: dict | None = None) -> list[str]:
+    """Capped NAICS list for SAM.gov lookups (SAM has a low daily request limit and
+    only accepts one NAICS per request). Falls back to the first 3 known codes."""
+    company = company or get_active()
+    return company.get("sam_naics") or all_naics_codes(company)[:3]
 
 # DoD agency toptier codes (USASpending.gov)
 DOD_AGENCIES = [

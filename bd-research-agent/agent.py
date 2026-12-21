@@ -19,13 +19,9 @@ load_dotenv()
 
 import anthropic
 
-from naics_config import COMPANY, NAICS_PROFILES
+from naics_config import get_active
 
 MODEL = "claude-sonnet-5-5"
-
-
-
-COMPANY_CONTEXT = COMPANY["bd_context"]
 
 
 # ---------------------------------------------------------------------------
@@ -73,6 +69,7 @@ def score_opportunities(opportunities: list[dict]) -> list[dict]:
     """Score a list of opportunities/awards for the active company's fit."""
     if not opportunities:
         return []
+    company = get_active()
 
     # Trim to avoid token overflow — send up to 30 items
     sample = opportunities[:30]
@@ -87,8 +84,8 @@ def score_opportunities(opportunities: list[dict]) -> list[dict]:
                 {
                     "role": "user",
                     "content": SCORE_USER.format(
-                        company_name=COMPANY["name"],
-                        company=COMPANY_CONTEXT,
+                        company_name=company["name"],
+                        company=company["bd_context"],
                         data=data_str,
                         today=date.today().isoformat(),
                     ),
@@ -141,7 +138,7 @@ def _salvage_json_array(raw: str) -> list[dict]:
 # Step 2: Stream BD Intelligence Brief
 # ---------------------------------------------------------------------------
 
-BRIEF_SYSTEM = f"""You are a senior BD strategist for {COMPANY['name']}, a defense contractor in {COMPANY['location']}.
+BRIEF_SYSTEM = """You are a senior BD strategist for {name}, a defense contractor in {location}.
 Write sharp, actionable intelligence briefs. Be specific. Avoid filler."""
 
 BRIEF_USER = """Write a BD Intelligence Brief for {company_name} based on this market data.
@@ -186,19 +183,20 @@ async def stream_brief(
     focus_areas: list[str],
 ) -> AsyncIterator[str]:
     """Async generator: streams the BD Intelligence Brief."""
+    company = get_active()
     areas_str = ", ".join(focus_areas) if focus_areas else "all focus areas"
     top = [s for s in scored if s.get("priority") in ("High", "Medium")][:15]
 
     async with anthropic.AsyncAnthropic().messages.stream(
         model=MODEL,
         max_tokens=8192,
-        system=BRIEF_SYSTEM,
+        system=BRIEF_SYSTEM.format(name=company["name"], location=company.get("location") or "the United States"),
         messages=[
             {
                 "role": "user",
                 "content": BRIEF_USER.format(
-                    company_name=COMPANY["name"],
-                    company=COMPANY_CONTEXT,
+                    company_name=company["name"],
+                    company=company["bd_context"],
                     today=date.today().isoformat(),
                     focus_areas=areas_str,
                     scored_json=json.dumps(top, indent=2, default=str),
